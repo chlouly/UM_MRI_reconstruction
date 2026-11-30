@@ -1,3 +1,22 @@
+#!/usr/bin/env python3
+
+#####################################################################################
+#                                                                                   #
+#   End to end non-uniform MRI image reconstruction function/script.                #
+#                                                                                   #
+#   Exports:                                                                        #
+#       recon(): An enx to end image reconstruction pipeline that handles data      #
+#       import, preprocessing steps, image reconstruction, and storing the          #
+#       resulting images.                                                           #
+#                                                                                   #
+#   University of Michigan                                                          #
+#   Christopher Louly - 2026                                                        #
+#                                                                                   #
+#####################################################################################
+
+
+
+# IMPORTS
 import torch
 import argparse
 from torch import Tensor
@@ -11,8 +30,45 @@ from obj.RawData import RawData
 from obj.FSLViewer import FSLViewer
 from obj.Smap import Smaps
 from obj.helpers import *
+from decs import *
+
+# EXPORTS
+__all__ = ["recon"]
 
 
+
+# DEFULAT COMMAND LINE ARGUMENTS
+#   Modify these values to change the default behavior of this file
+#   when ran as a SCRIPT. This class has no effect on recon() when called
+#   from another file.
+class DEFAULTS:    
+    data_dir        = Path.cwd()
+    smaps           = None
+    niter           = 500
+    reg             = 1.
+    regtype         = "l2"
+    coilwise        = False
+    resfac          = 1
+    ccfac           = 1
+    mean            = False
+    frames          = None
+    views           = None
+    initial_clip    = 50
+    k0correct       = 0
+    aqdel           = 0
+    verbose         = True
+    name            = "img"
+    save_sub        = False
+    device          = None
+
+# Allowed Regularization Types
+RTYPES = ("l2", "l1", "tv")
+
+
+
+# STAND-ALONE IMAGE RECONSTRUCTION FUNCTION
+@timed
+@validate
 def recon(
     data_dir: str | Path | None = None,
     smaps: Tensor | str | Path | None = None,
@@ -86,57 +142,23 @@ def recon(
 
     """
     # --- Validate Inputs --- #
-    if isinstance(niter, bool) or not isinstance(niter, int):
-        raise TypeError("niter must be an integer")
     if niter < 1:
         raise ValueError("niter must be positive")
-
-    if not isinstance(reg, Number):
-        raise TypeError("reg must be a number")
     if reg < 0:
         raise ValueError("reg must be non-negative")
-
     if regtype not in ("l1", "l2", "tv"):
         raise ValueError("regtype must be one of 'l1', 'l2', 'tv'")
     if regtype != "l2":
         # TODO: Implement "l1" and "tv"
         raise NotImplementedError(f"regtype='{regtype}' is not implemented yet")
-
-    if not isinstance(coilwise, bool):
-        raise TypeError("coilwise must be bool")
-
-    if not isinstance(resfac, Number):
-        raise TypeError("resfac must be a number")
     if resfac <= 0:
         raise ValueError("resfac must be positive")
-
-    if not isinstance(ccfac, Number):
-        raise TypeError("ccfac must be a number")
     if ccfac <= 0:
         raise ValueError("ccfac must be positive")
-
-    if not isinstance(mean, bool):
-        raise TypeError("mean must be bool")
-
-    if isinstance(initial_clip, bool) or not isinstance(initial_clip, int):
-        raise TypeError("initial_clip must be an integer")
     if initial_clip < 0:
         raise ValueError("initial_clip must be non-negative")
-
-    if isinstance(k0correct, bool) or not isinstance(k0correct, int) or k0correct not in (0, 1, 2):
-        raise TypeError("k0correct must be an integer (either 0, 1, or 2)")
-
-    if isinstance(aqdel, bool) or not isinstance(aqdel, int):
-        raise TypeError("aqdel must be an integer")
-
-    if not isinstance(verbose, bool):
-        raise TypeError("verbose must be bool")
-
-    if name is not None and not isinstance(name, str):
-        raise TypeError("name must be str or None")
-
-    if device is not None and not isinstance(device, (torch.device, str, int)):
-        raise TypeError("device must be a torch.device, str, int, or None")
+    if k0correct not in (0, 1, 2):
+        raise ValueError("k0correct must be an integer (either 0, 1, or 2)")
 
 
     # --- Clean Inputs --- #
@@ -162,8 +184,8 @@ def recon(
         # If we get here, smaps has to be a filepath, so we load in the sensetivity maps
         smaps = Path(smaps) if not isinstance(smaps, Path) else smaps
         smaps = Smaps.load(smaps, cdim=0, dtype=torch.complex64, device="cpu")
-    
 
+    
     # --- Load Data --- #
     # y.data: Tensor [ns, ne, nf, nc]
     # y.traj: Tensor [ns, ne, nf, 3]
@@ -220,247 +242,56 @@ def recon(
 
 # If we RAN this file, not imported it.
 if __name__ == "__main__":
-    # DEFAULTS    
-    data_dir = Path.cwd()
-    smaps = None
-    niter = 500
-    reg = 1.
-    regtype = "l2"
-    coilwise = False
-    resfac = 1
-    ccfac = 1
-    mean = False
-    frames = None
-    views = None
-    initial_clip = 50
-    k0correct = 0
-    aqdel = 0
-    verbose = True
-    name = "img"
-    save_sub = False
-    device = None
-
     # ARGUMENT PARSER
     p = argparse.ArgumentParser(
         prog="recon",
-        description="MRI Image Reconstruction User Inputs"
+        description="Non Uniform MRI Image Reconstruction."
     )
+    rp = p.add_mutually_exclusive_group()
 
-    # DATA DIRECTORY
-    p.add_argument(
-        "data_dir",
-        type=Path,
-        nargs="?",
-        default=data_dir,
-        help="Directory where the raw data is stored."
-    )
-
-
-    # SENSITIVITY MAPS
-    p.add_argument(
-        "sense_map_path",
-        type=Path,        
-        nargs="?",
-        default=smaps,
-        help="Path to sensitivity maps to be used in reconstruction. If nothing is passed, this program looks for 'smaps.py' in the current working directory"
-    )
-
-
-    # ITERATIONS
-    p.add_argument(
-        "-n", "--num_iter",
-        type=int,
-        default=niter,
-        help="Maximum number of conjugate gradient iterations."
-    )
-
-
-    # REGULARIZATION
-    reg_group = p.add_mutually_exclusive_group()
-    rtypes = ("l2", "l1", "tv")
-    for rtype in rtypes:
-        reg_group.add_argument(
-            f"--{rtype}",
-            dest=f"reg_{rtype}",
-            type=float,
-            metavar="STRENGTH",
-            #action=RegularizationAction,
-            #regtype=rtype,
-            help=f"Use {rtype.upper()} regularization with the specified strength."
-        )
-
-
-    # COILWISE RECONSTRUCTION
-    p.add_argument(
-        "-c", "--coilwise",
-        action="store_true",
-        default=coilwise,
-        help="Reconstruct individual coil images. All frames are pooled."
-    )
-
-
-    # RESOLUTION OVERSAMPLING
-    p.add_argument(
-        "--res",
-        type=float,
-        default=resfac,
-        help="Resolution oversampling factor."
-    )
-
-
-    # COIL COMPRESSION
-    p.add_argument(
-        "--cc",
-        type=float,
-        default=ccfac,
-        help="Coil compression factor."
-    )
-
-
-    # MEAN IMAGE
-    p.add_argument(
-        "-m", "--mean",
-        action="store_true",
-        default=mean,
-        help="Pool all frames together into a mean image."
-    )
-
-
-    # FRAMES
-    p.add_argument(
-        "-f", "--frames",
-        type=int,
-        nargs="+",
-        default=frames,
-        help="Frames to reconstruct."
-    )
-
-
-    # VIEWS
-    p.add_argument(
-        "-v", "--views",
-        type=int,
-        nargs="+",
-        default=views,
-        help="Views to use in reconstruction."
-    )
-
-
-    # INITIAL CLIPPING
-    p.add_argument(
-        "-i", "--initial_clip",
-        type=int,
-        default=initial_clip,
-        help="Number of initial samples to clip from each FID."
-    )
-
-
-    # K0 CORRECTION
-    p.add_argument(
-        "-k", "--k0correct",
-        type=int,
-        choices=(0, 1, 2),
-        default=k0correct,
-        help="FID scaling (0: none, 1: amplitude scaling, 2: phase-only scaling)."
-    )
-
-
-    # ACQUISITION DELAY
-    p.add_argument(
-        "-a", "--aqdel",
-        type=float,
-        default=aqdel,
-        help="Acquisition delay compensation."
-    )
-
-
-    # VERBOSITY
-    p.add_argument(
-        "-s", "--silent",
-        action="store_false",
-        dest="verbose",
-        default=verbose,
-        help="Do not print to stdout."
-    )
-
-
-    # OUTPUT NAME
-    p.add_argument(
-        "-N", "--name",
-        type=str,
-        default=name,
-        help="Name for reconstructed image file."
-    )
-
-
-    # SAVE SUBTRACTIONS
-    p.add_argument(
-        "-sub", "--save_sub",
-        action="store_true",
-        dest="save_sub",
-        default=save_sub,
-        help="Save subpraction images too"
-    )
-
-
-    # DEVICE
-    p.add_argument(
-        "-d", "--device",
-        type=str,
-        default=device,
-        help="Torch device (e.g. cpu, cuda, cuda:0)."
-    )
-
-
+    # ARGUMENTS
+    p.add_argument("data_dir", type=Path, nargs="?", default=DEFAULTS.data_dir, help="Directory where the raw data is stored.")
+    p.add_argument("sense_map_path", type=Path, nargs="?", default=DEFAULTS.smaps, help="Path to sensitivity maps to be used in reconstruction. If nothing is passed, this program looks for 'smaps.py' in the current working directory")
+    p.add_argument("-n", "--num_iter", type=int, default=DEFAULTS.niter, help="Maximum number of conjugate gradient iterations.")
+    p.add_argument("-c", "--coilwise", action="store_true", default=DEFAULTS.coilwise, help="Reconstruct individual coil images. All frames are pooled.")
+    p.add_argument("--res", type=float, default=DEFAULTS.resfac, help="Resolution oversampling factor.")
+    p.add_argument("--cc", type=float, default=DEFAULTS.ccfac, help="Coil compression factor.")
+    p.add_argument("-m", "--mean", action="store_true", default=DEFAULTS.mean, help="Pool all frames together into a mean image.")
+    p.add_argument("-f", "--frames", type=int, nargs="+", default=DEFAULTS.frames, help="Frames to reconstruct.")
+    p.add_argument("-v", "--views", type=int, nargs="+", default=DEFAULTS.views, help="Views to use in reconstruction.")
+    p.add_argument("-i", "--initial_clip", type=int, default=DEFAULTS.initial_clip, help="Number of initial samples to clip from each FID.")
+    p.add_argument("-k", "--k0correct", type=int, choices=(0, 1, 2), default=DEFAULTS.k0correct, help="FID scaling (0: none, 1: amplitude scaling, 2: phase-only scaling).")
+    p.add_argument("-a", "--aqdel", type=float, default=DEFAULTS.aqdel, help="Acquisition delay compensation.")
+    p.add_argument("-s", "--silent", action="store_false", dest="verbose", default=DEFAULTS.verbose, help="Do not print to stdout.")
+    p.add_argument("-N", "--name", type=str, default=DEFAULTS.name, help="Name for reconstructed image file.")
+    p.add_argument("-sub", "--save_sub", action="store_true", dest="save_sub", default=DEFAULTS.save_sub, help="Save subpraction images too")
+    p.add_argument("-d", "--device", type=str, default=DEFAULTS.device, help="Torch device (e.g. cpu, cuda, cuda:0).")
+    [rp.add_argument(f"--{rt}", dest=rt, type=float, metavar="STRENGTH", default=(DEFAULTS.reg if rt == DEFAULTS.regtype else None), help=f"Use {rt.upper()} regularization with the specified strength.") for rt in RTYPES]
+    
     # PARSE ARGUMENTS
     args = p.parse_args()
-
-    # ASSIGN VARIABLES
-    data_dir = args.data_dir
-    smaps = args.sense_map_path
-    niter = args.num_iter
-
-    for rtype in rtypes:
-        val = getattr(args, f"reg_{rtype}", None)
-        if val is not None:
-            reg = val
-            regtype = rtype
-
-    coilwise = args.coilwise
-    resfac = args.res
-    ccfac = args.cc
-    mean = args.mean
-    frames = args.frames
-    views = args.views
-    initial_clip = args.initial_clip
-    k0correct = args.k0correct
-    aqdel = args.aqdel
-    verbose = args.verbose
-    name = args.name
-    save_sub = args.save_sub
-    device = args.device
+    rt, rv = next((rt, getattr(args, rt, None)) for rt in RTYPES if getattr(args, rt, None) is not None)
+    args.regtype = rt
+    args.reg = rv
 
     # RUN THE RECONSTRUCTION
     recon(
-        data_dir,
-        smaps,
-        niter,
-        reg,
-        regtype,
-        coilwise,
-        resfac,
-        ccfac,
-        mean,
-        frames,
-        views,
-        initial_clip,
-        k0correct,
-        aqdel,
-        verbose,
-        name,
-        save_sub,
-        device,
+        args.data_dir,
+        args.sense_map_path,
+        args.num_iter,
+        args.reg,
+        args.regtype,
+        args.coilwise,
+        args.res,
+        args.cc,
+        args.mean,
+        args.frames,
+        args.views,
+        args.initial_clip,
+        args.k0correct,
+        args.aqdel,
+        args.verbose,
+        args.name,
+        args.save_sub,
+        args.device,
     )
-
-    if verbose:
-        print(grn("ALL DONE!") + "\n")

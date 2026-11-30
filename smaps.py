@@ -1,9 +1,28 @@
+#!/usr/bin/env python3
+
+#####################################################################################
+#                                                                                   #
+#   End to end non-uniform MRI coil sensetivity estimation function/script.         #
+#                                                                                   #
+#   Exports:                                                                        #
+#       gen_smaps(): An end to end coil sensetivity estimation pipeline that        #
+#       handles data import, preprocessing steps, coil image reconstruction,        #
+#       coil sensetivity estimation from coil images, and storing the               #
+#       resulting images.                                                           #
+#                                                                                   #
+#   University of Michigan                                                          #
+#   Christopher Louly - 2026                                                        #
+#                                                                                   #
+#####################################################################################
+
+
+
+# IMPORTS
 import torch
 import argparse
 import torch.nn.functional as F
 from torch import Tensor
 from torch.types import Device
-from copy import deepcopy
 from pathlib import Path
 from numbers import Number
 from typing import Literal
@@ -12,7 +31,41 @@ from collections.abc import Iterable
 from recon import recon
 from obj.FSLViewer import FSLViewer
 from obj.helpers import *
+from decs import *
 
+# EXPORTS
+__all__ = ["gen_smaps"]
+
+
+
+# DEFULAT COMMAND LINE ARGUMENTS
+#   Modify these values to change the default behavior of this file
+#   when ran as a SCRIPT. This class has no effect on recon() when called
+#   from another file.
+class DEFAULTS:    
+    data_dir = Path.cwd()
+    niter = 500
+    reg = 0.1
+    regtype = "l2"
+    resfac = 1
+    frames = None
+    views = None
+    initial_clip = 50
+    k0correct = 0
+    aqdel = 0
+    verbose = True
+    name = "smaps"
+    save_cims = False
+    save_nii = True
+    device = None
+
+# Allowed Regularization Types
+RTYPES = ("l2", "l1", "tv")
+
+
+
+# ESPIRiT SENSETIVITY MAP ESTIMATION
+# TODO: Switch to bart if possible
 def espirit(
     coil_images,
     calib_width=20,
@@ -187,6 +240,9 @@ def espirit(
 
 
 
+# STAND-ALONE COIL SENSETIVITY ESTIMATION FUNCTION
+@timed
+@validate
 def gen_smaps(
     data_dir: str | Path | None = None,
     niter: int = 500,
@@ -254,17 +310,6 @@ def gen_smaps(
         Usage: TODO
     """
     # --- Validate Inputs --- #
-    # Pretty much everything gets validated in recon()
-    # We only have to validate a few things
-    if not isinstance(save_cims, bool):
-        raise TypeError("save_cims must be bool")
-
-    if not isinstance(save_nii, bool):
-        raise TypeError("save_nii must be bool")
-    
-    if name is not None and not isinstance(name, str):
-        raise TypeError("name must be str or None")
-
     # If we're saving coil images
     if name is not None and save_cims:
         cims_name = name + "_cims"
@@ -317,211 +362,50 @@ def gen_smaps(
 
 # If we RAN this file, not imported it.
 if __name__ == "__main__":
-    # DEFAULTS    
-    data_dir = Path.cwd()
-    niter = 500
-    reg = 0.1
-    regtype = "l2"
-    resfac = 1
-    frames = None
-    views = None
-    initial_clip = 50
-    k0correct = 0
-    aqdel = 0
-    verbose = True
-    name = "smaps"
-    save_cims = False
-    save_nii = True
-    device = None
-
     # ARGUMENT PARSER
     p = argparse.ArgumentParser(
         prog="smaps",
         description="MRI sensetivity map estimation tool"
     )
+    rp = p.add_mutually_exclusive_group()
 
-    # DATA DIRECTORY
-    p.add_argument(
-        "data_dir",
-        type=Path,
-        nargs="?",
-        default=data_dir,
-        help="Directory where the raw data is stored."
-    )
-
-
-    # ITERATIONS
-    p.add_argument(
-        "-n", "--num_iter",
-        type=int,
-        default=niter,
-        help="Maximum number of conjugate gradient iterations."
-    )
-
-
-    # REGULARIZATION
-    reg_group = p.add_mutually_exclusive_group()
-    rtypes = ("l2", "l1", "tv")
-    for rtype in rtypes:
-        reg_group.add_argument(
-            f"--{rtype}",
-            dest=f"reg_{rtype}",
-            type=float,
-            metavar="STRENGTH",
-            #action=RegularizationAction,
-            #regtype=rtype,
-            help=f"Use {rtype.upper()} regularization with the specified strength."
-        )
-
-
-    # RESOLUTION OVERSAMPLING
-    p.add_argument(
-        "--res",
-        type=float,
-        default=resfac,
-        help="Resolution oversampling factor."
-    )
-
-
-    # FRAMES
-    p.add_argument(
-        "-f", "--frames",
-        type=int,
-        nargs="+",
-        default=frames,
-        help="Frames to reconstruct."
-    )
-
-
-    # VIEWS
-    p.add_argument(
-        "-v", "--views",
-        type=int,
-        nargs="+",
-        default=views,
-        help="Views to use in reconstruction."
-    )
-
-
-    # INITIAL CLIPPING
-    p.add_argument(
-        "-i", "--initial_clip",
-        type=int,
-        default=initial_clip,
-        help="Number of initial samples to clip from each FID."
-    )
-
-
-    # K0 CORRECTION
-    p.add_argument(
-        "-k", "--k0correct",
-        type=int,
-        choices=(0, 1, 2),
-        default=k0correct,
-        help="FID scaling (0: none, 1: amplitude scaling, 2: phase-only scaling)."
-    )
-
-
-    # ACQUISITION DELAY
-    p.add_argument(
-        "-a", "--aqdel",
-        type=float,
-        default=aqdel,
-        help="Acquisition delay compensation."
-    )
-
-
-    # VERBOSITY
-    p.add_argument(
-        "-s", "--silent",
-        action="store_false",
-        dest="verbose",
-        default=verbose,
-        help="Do not print to stdout."
-    )
-
-
-    # OUTPUT NAME
-    p.add_argument(
-        "-N", "--name",
-        type=str,
-        default=name,
-        help="Name for reconstructed image file."
-    )
-
-
-    # SAVE COIL IMAGES
-    p.add_argument(
-        "-cims", "--save_cims",
-        action="store_true",
-        dest="save_cims",
-        default=save_cims,
-        help="Save Coil Images"
-    )
-
-
-    # SAVE NIFTI
-    p.add_argument(
-        "-nii", "--save_nii",
-        action="store_true",
-        dest="save_nii",
-        default=save_nii,
-        help="Save nifti"
-    )
-
-
-    # DEVICE
-    p.add_argument(
-        "-d", "--device",
-        type=str,
-        default=device,
-        help="Torch device (e.g. cpu, cuda, cuda:0)."
-    )
-
-
+    # ARGUMENTS
+    p.add_argument("data_dir", type=Path, nargs="?", default=DEFAULTS.data_dir, help="Directory where the raw data is stored.")
+    p.add_argument("-n", "--num_iter", type=int, default=DEFAULTS.niter, help="Maximum number of conjugate gradient iterations.")
+    p.add_argument("--res", type=float, default=DEFAULTS.resfac, help="Resolution oversampling factor.")
+    p.add_argument("-f", "--frames", type=int, nargs="+", default=DEFAULTS.frames, help="Frames to reconstruct.")
+    p.add_argument("-v", "--views", type=int, nargs="+", default=DEFAULTS.views, help="Views to use in reconstruction.")
+    p.add_argument("-i", "--initial_clip", type=int, default=DEFAULTS.initial_clip, help="Number of initial samples to clip from each FID.")
+    p.add_argument("-k", "--k0correct", type=int, choices=(0, 1, 2), default=DEFAULTS.k0correct, help="FID scaling (0: none, 1: amplitude scaling, 2: phase-only scaling).")
+    p.add_argument("-a", "--aqdel", type=float, default=DEFAULTS.aqdel, help="Acquisition delay compensation.")
+    p.add_argument("-s", "--silent", action="store_false", dest="verbose", default=DEFAULTS.verbose, help="Do not print to stdout.")
+    p.add_argument("-N", "--name", type=str, default=DEFAULTS.name, help="Name for reconstructed image file.")
+    p.add_argument("-cims", "--save_cims", action="store_true", dest="save_cims", default=DEFAULTS.save_cims, help="Save Coil Images")
+    p.add_argument("-nii", "--save_nii", action="store_true", dest="save_nii", default=DEFAULTS.save_nii, help="Save nifti")
+    p.add_argument("-d", "--device", type=str, default=DEFAULTS.device, help="Torch device (e.g. cpu, cuda, cuda:0).")
+    [rp.add_argument(f"--{rt}", dest=rt, type=float, metavar="STRENGTH", default=(DEFAULTS.reg if rt == DEFAULTS.regtype else None), help=f"Use {rt.upper()} regularization with the specified strength.") for rt in RTYPES]
+    
     # PARSE ARGUMENTS
     args = p.parse_args()
-
-    # ASSIGN VARIABLES
-    data_dir = args.data_dir
-    niter = args.num_iter
-
-    for rtype in rtypes:
-        val = getattr(args, f"reg_{rtype}", None)
-        if val is not None:
-            reg = val
-            regtype = rtype
-
-    resfac = args.res
-    frames = args.frames
-    views = args.views
-    initial_clip = args.initial_clip
-    k0correct = args.k0correct
-    aqdel = args.aqdel
-    verbose = args.verbose
-    name = args.name
-    save_cims = args.save_cims
-    save_nii = args.save_nii
-    device = args.device
+    rt, rv = next((rt, getattr(args, rt, None)) for rt in RTYPES if getattr(args, rt, None) is not None)
+    args.regtype = rt
+    args.reg = rv
 
     # RUN THE RECONSTRUCTION
     gen_smaps(
-        data_dir,
-        niter,
-        reg,
-        regtype,
-        resfac,
-        frames,
-        views,
-        initial_clip,
-        k0correct,
-        aqdel,
-        verbose,
-        name,
-        save_cims,
-        save_nii,
-        device,
+        args.data_dir,
+        args.num_iter,
+        args.reg,
+        args.regtype,
+        args.res,
+        args.frames,
+        args.views,
+        args.initial_clip,
+        args.k0correct,
+        args.aqdel,
+        args.verbose,
+        args.name,
+        args.save_cims,
+        args.save_nii,
+        args.device,
     )
-
-    if verbose:
-        print(grn("ALL DONE!") + "\n")
