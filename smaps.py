@@ -365,26 +365,47 @@ if __name__ == "__main__":
     # ARGUMENT PARSER
     p = argparse.ArgumentParser(
         prog="smaps",
-        description="MRI sensetivity map estimation tool"
+        description="MRI sensetivity map estimation tool",
+        usage="%(prog)s [options] [data_dir]",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        add_help=False
     )
-    rp = p.add_mutually_exclusive_group()
 
-    # ARGUMENTS
+    # POSITIONAL ARGUMENTS
     p.add_argument("data_dir", type=Path, nargs="?", default=DEFAULTS.data_dir, help="Directory where the raw data is stored.")
-    p.add_argument("-n", "--num_iter", type=int, default=DEFAULTS.niter, help="Maximum number of conjugate gradient iterations.")
-    p.add_argument("--res", type=float, default=DEFAULTS.resfac, help="Resolution oversampling factor.")
-    p.add_argument("-f", "--frames", type=int, nargs="+", default=DEFAULTS.frames, help="Frames to reconstruct.")
-    p.add_argument("-v", "--views", type=int, nargs="+", default=DEFAULTS.views, help="Views to use in reconstruction.")
-    p.add_argument("-i", "--initial_clip", type=int, default=DEFAULTS.initial_clip, help="Number of initial samples to clip from each FID.")
-    p.add_argument("-k", "--k0correct", type=int, choices=(0, 1, 2), default=DEFAULTS.k0correct, help="FID scaling (0: none, 1: amplitude scaling, 2: phase-only scaling).")
-    p.add_argument("-a", "--aqdel", type=float, default=DEFAULTS.aqdel, help="Acquisition delay compensation.")
-    p.add_argument("-s", "--silent", action="store_false", dest="verbose", default=DEFAULTS.verbose, help="Do not print to stdout.")
-    p.add_argument("-N", "--name", type=str, default=DEFAULTS.name, help="Name for reconstructed image file.")
-    p.add_argument("-cims", "--save_cims", action="store_true", dest="save_cims", default=DEFAULTS.save_cims, help="Save Coil Images")
-    p.add_argument("-nii", "--save_nii", action="store_true", dest="save_nii", default=DEFAULTS.save_nii, help="Save nifti")
-    p.add_argument("-d", "--device", type=str, default=DEFAULTS.device, help="Torch device (e.g. cpu, cuda, cuda:0).")
-    [rp.add_argument(f"--{rt}", dest=rt, type=float, metavar="STRENGTH", default=(DEFAULTS.reg if rt == DEFAULTS.regtype else None), help=f"Use {rt.upper()} regularization with the specified strength.") for rt in RTYPES]
     
+    # RECONSTRUCTION ARGUMENTS
+    rec_g = p.add_argument_group("Reconstruction")
+    rec_g.add_argument("-n", "--num_iter", type=int, default=DEFAULTS.niter, help="Maximum number of conjugate gradient iterations.")
+    
+    # REGULARIZATION ARGUMENTS
+    reg_g = rec_g.add_mutually_exclusive_group()
+    [reg_g.add_argument(f"--{rt}", dest=rt, type=float, metavar="STRENGTH", default=(DEFAULTS.reg if rt == DEFAULTS.regtype else None), help=f"Use {rt.upper()} regularization with the specified strength.") for rt in RTYPES]
+    
+    # PRE-PROCESSING ARGUMENTS
+    prp_g = p.add_argument_group("Pre-Processing")
+    prp_g.add_argument("--res", type=float, default=DEFAULTS.resfac, help="Resolution oversampling factor.")
+    prp_g.add_argument("-i", "--initial_clip", type=int, default=DEFAULTS.initial_clip, help="Number of initial samples to clip from each FID.")
+    prp_g.add_argument("-k", "--k0correct", type=int, choices=(0, 1, 2), default=DEFAULTS.k0correct, help="FID scaling (0: none, 1: amplitude scaling, 2: phase-only scaling).")
+    prp_g.add_argument("-a", "--aqdel", type=float, default=DEFAULTS.aqdel, help="Acquisition delay compensation.")
+    
+    # DATA SELECTION ARGUMENTS
+    dsl_g = p.add_argument_group("Data Selection")
+    dsl_g.add_argument("-f", "--frames", type=int, nargs="+", default=DEFAULTS.frames, help="Frames to reconstruct.")
+    dsl_g.add_argument("-v", "--views", type=int, nargs="+", default=DEFAULTS.views, help="Views to use in reconstruction.")
+    
+    # OUTPUT ARGUMENTS
+    out_g = p.add_argument_group("Output")
+    out_g.add_argument("-N", "--name", type=str, default=DEFAULTS.name, help="Name for reconstructed image file.")
+    out_g.add_argument("-cims", "--save_cims", action="store_true", dest="save_cims", default=DEFAULTS.save_cims, help="Save Coil Images")
+    out_g.add_argument("-nii", "--save_nii", action="store_true", dest="save_nii", default=DEFAULTS.save_nii, help="Save nifti")
+    out_g.add_argument("-s", "--silent", action="store_false", dest="verbose", default=DEFAULTS.verbose, help="Do not print to stdout.")
+    
+    # OTHER ARGUMENTS
+    oth_g = p.add_argument_group("Other")
+    oth_g.add_argument("-d", "--device", type=str, default=DEFAULTS.device, help="Torch device (e.g. cpu, cuda, cuda:0).")
+    oth_g.add_argument("-h", "--help", action="help", help="Show this help message and exit.")
+
     # PARSE ARGUMENTS
     args = p.parse_args()
     rt, rv = next((rt, getattr(args, rt, None)) for rt in RTYPES if getattr(args, rt, None) is not None)
