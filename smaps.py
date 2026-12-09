@@ -29,6 +29,7 @@ from typing import Literal
 from collections.abc import Iterable
 
 from recon import recon
+from obj.RawData import RawData
 from obj.FSLViewer import FSLViewer
 from obj.helpers import *
 from decs import *
@@ -244,7 +245,7 @@ def espirit(
 @timed
 @validate
 def gen_smaps(
-    data_dir: str | Path | None = None,
+    y: RawData | str | Path | None = None,
     niter: int = 500,
     reg: Number = 0.,
     regtype: Literal["l1", "l2", "tv"] = "l2",
@@ -267,7 +268,7 @@ def gen_smaps(
         kspace data. The coil images are then passed through ESPIRiT to estimate coil sensetivities (to be used in other image reconstructions).
 
         Inputs:
-            - data_dir:     A string or pathlib.Path object. This is the path where the data to be reconstructed lives.
+            - y:            RawData Object, a string, or pathlib.Path object. This is the path where the data to be reconstructed lives.
                             If None is passed, the current working directory is used instead. Default is None (read from cwd)
             - niter:        Number of iterations for the conjugate gradient descent reconstruction algorithm. Default is 500 iterations.
             - reg:          Regularization strength. Default is 0 (no regularization)
@@ -326,7 +327,7 @@ def gen_smaps(
 
     # --- Reconstruct Coil Images --- #
     cims = recon(
-        data_dir,
+        y,
         None,
         niter,
         reg,

@@ -25,6 +25,7 @@ from pathlib import Path
 from numbers import Number
 from typing import Literal
 from collections.abc import Iterable
+from copy import copy
 
 from obj.RawData import RawData
 from obj.FSLViewer import FSLViewer
@@ -70,7 +71,7 @@ RTYPES = ("l2", "l1", "tv")
 @timed
 @validate
 def recon(
-    data_dir: str | Path | None = None,
+    y: RawData | str | Path | None = None,
     smaps: Tensor | str | Path | None = None,
     niter: int = 500,
     reg: Number = 0.,
@@ -93,7 +94,7 @@ def recon(
         Standalone Image Reconstruction Function.  TODO: Make this more descriptive
 
         Inputs:
-            - data_dir:     A string or pathlib.Path object. This is the path where the data to be reconstructed lives.
+            - y:            RawData object, a string or pathlib.Path object. This is the path where the data to be reconstructed lives.
                             If None is passed, the current working directory is used instead. Default is None (read from cwd)
             - smaps:        Coil Sensetivity Maps. If a torch.Tensor is passed, this function will use it as the sensetivity maps (TODO: smap dims).
                             If a string or a pathlib.Path is passed, we try to load the sensetivity maps from that path. If None is passed, we do
@@ -190,7 +191,11 @@ def recon(
     # y.data: Tensor [ns, ne, nf, nc]
     # y.traj: Tensor [ns, ne, nf, 3]
     RawData.set_verbose(verbose)
-    y = RawData.from_dir(data_dir)
+    if not isinstance(y, RawData):
+        # Load data if we weren't given a RawData Object
+        y = RawData.from_dir(y)
+    else:
+        y = copy(y)
 
     # Choose Frames to reconstruct
     if frames is not None:

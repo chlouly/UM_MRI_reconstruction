@@ -354,31 +354,14 @@ class RawData:
         if na * ns * ne * nf != nv:
             raise ValueError(f"Kviews file at '{str(kv_path)}' has an irregular number of echos per frame.")
 
-        # # Get Rotation Matrices
-        # R = kviews[:, -9:].reshape((nf, ne, 3, 3))
-
         # Get Rotation Matrices
         R = kviews[:, -9:].reshape((nv, 3, 3))
-        # tst = torch.from_numpy(kviews[:, :3].astype(int))
 
         # Trajectory [ns, ne, nf, na, ]
         traj = torch.from_numpy(np.einsum('njk,lk->lnj', R, ktraj))
         traj = traj.unflatten(dim=1, sizes=(nf, na, ns, ne))
-        # tst = tst.unflatten(dim=0, sizes=(nf, na, ns, ne))
-
-        # print((nf, na, ns, ne))
-        # print("na * ns * ne = ", na * ns * ne)
-        # print()
-        # print("F: ", (tst.diff(n=1, dim=0) != 0).any())
-        # print("A: ", (tst.diff(n=1, dim=1)[:,:,:,:,0] != 1).any())
-        # print("S: ", (tst.diff(n=1, dim=2)[:,:,:,:,1] != 1).any())
-        # print("E: ", (tst.diff(n=1, dim=3)[:,:,:,:,2] != 1).any())
-
         traj = traj.flatten(start_dim=2, end_dim=4).swapdims(1,2)
 
-        print(traj.shape)
-        # Compute Kspace Trajectory and return it
-        # return torch.from_numpy(np.einsum('nmjk,lk->lnmj', R, ktraj)).swapdims(1,2)
         return traj
 
     @staticmethod
@@ -428,12 +411,12 @@ class RawData:
         if self.mirt_shape:
             return self.shape[0]
         else:
-            return self.shape[1]
+            return self.shape[2]
 
     @property
     def ne(self):
         """Returns the number of echos in this kspace dataset"""
-        return self.shape[2]
+        return self.shape[1]
 
     @property
     def nc(self):
