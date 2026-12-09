@@ -426,6 +426,19 @@ class RawData:
         else:
             return self.shape[3]
 
+    @property
+    def nnav(self):
+        """Returns the number of navigators in this kspace dataset"""
+        # This code finds the first kr value above a thershold and takes the minimum along all echos and frames
+        # TODO: This wont find navigators in the middle of, or at the end of a spiral.
+        return (torch.norm(self.traj, p=2., dim=-1) > 1e-6).int().argmax(dim=0).min().item()
+
+    @property
+    def nav_data(self):
+        """Returns the kspace navigator data from this dataset"""
+        return self.data[0:self.nnav, ...]
+
+    @property
     def img_dims(self):
         return tuple(self.matsize.tolist())
 
@@ -850,14 +863,8 @@ class RawData:
         if mode not in (1, 2):
             return self
 
-        # Number of nav points
-        # This code finds the first kr value above a thershold and takes the minimum along all echos and frames
-        kr = torch.norm(self.traj, 2, -1)
-        nnav = (kr > 1e-6).any(dim=0).int().argmax(dim=0).min().item()
-
-        nav_data = self.data[0:nnav, :, :, :]
-        means = torch.mean(nav_data, dim=0)     # Mean of navigators for each echo [ne, nf, nc]
-        baseline = torch.mean(means, dim=0)     # Baseline (Mean over all views in coil and frame) [nf, nc]
+        means = torch.mean(self.nav_data, dim=0)    # Mean of navigators for each echo [ne, nf, nc]
+        baseline = torch.mean(means, dim=0)         # Baseline (Mean over all views in coil and frame) [nf, nc]
 
         if mode == 2:
             # Just use the phase
