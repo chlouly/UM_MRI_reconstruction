@@ -28,6 +28,7 @@ from obj.RawData import RawData
 from obj.FSLViewer import FSLViewer
 from obj.Smap import Smaps
 from obj.helpers import *
+from obj.plot import *
 from recon import *
 from smaps import *
 
@@ -69,6 +70,8 @@ if __name__ == "__main__":
             # No data was found at directory 'dpth'
             # TODO: This shouldn't be an OSError, make it something else.
             #       Invalid path isnt handled propperly because of this.
+            pass
+        except ValueError:
             pass
         else:
             # Print some descriptors if we succesfully loaded from 'dpth'
