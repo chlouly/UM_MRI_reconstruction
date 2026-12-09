@@ -37,7 +37,7 @@ from smaps import *
 welcome_msg = "\n\nMRI RECONSTRUCTION SANDBOX\n"
 loading_msg = "Loading data (to list 'asldata')..."
 no_data_msg = "No Data found!"
-dat_fnd_msg = "Loaded a list of {len(asldata)} datasets to the variable 'asldata'"
+dat_fnd_msg = "Loaded a list of {} datasets to the variable 'asldata'"
 def data_msg(y, i): return f"    asldata[{i}]    :    < Data: {tuple(y.data.shape)} , Traj: {tuple(y.traj.shape)} , Device: {str(y.device)} >    loaded from {str(y.dir)}"
 
 
