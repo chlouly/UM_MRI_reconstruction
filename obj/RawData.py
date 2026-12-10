@@ -919,7 +919,7 @@ class RawData:
 
         # Object Instantiation
         w = torch.full_like(self.traj[:, 0, :], 1.0, dtype=self._data_type, device=device).unsqueeze(1)     # Weight Tensor (w_1 = vec(1))
-        s = torch.full((1, 1) + self.img_dims(), 1.0, dtype=self._data_type, device=device)                 # Fake Sensetivity map
+        s = torch.full((1, 1) + self.img_dims, 1.0, dtype=self._data_type, device=device)                   # Fake Sensetivity map
         Af = NuSense(s, self.traj).to(device)                                                               # NuFFT
 
         # Run Pipe Mennone DCF Algorithm
