@@ -138,6 +138,10 @@ class RawData:
         self.spat_dim = spat_dim
         self.mirt_shape = False
 
+        if (self.traj.shape[2] == 1) and (self.traj.shape[2] != self.data.shape[2]):
+            # Basically the mrf_mode = 0 case. Repeat the trajectory along the frame dimension (for now).
+            self.traj = self.traj.expand(-1, -1, self.data.shape[2], -1)
+
     @classmethod
     def from_dir(cls, dir: str | Path | None = None) -> Self:
         r"""

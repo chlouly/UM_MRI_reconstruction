@@ -43,6 +43,17 @@ def data_msg(y, i): return f"    asldata[{i}]    :    < Data: {tuple(y.data.shap
 
 
 
+# EXTRAS
+#def who():
+
+# def modules():
+#     from types import ModuleType
+
+#     for name, mod in vars().items():
+#         if isinstance(mod, ModuleType):
+#             print
+
+
 # RUNSCRIPT
 if __name__ == "__main__":
     # --- CLI ARGUMENTS --- #
